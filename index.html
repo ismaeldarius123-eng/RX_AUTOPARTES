@@ -3,71 +3,171 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Dashboard Automático de Ventas</title>
+    <title>Reporte Gerencial de Ventas</title>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
     <style>
-        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #D9EAF7; margin: 0; padding: 20px; color: #000000; }
-        h1 { text-align: center; color: #1F4E78; margin-bottom: 30px; }
-        #debug-panel { background: #fff3cd; color: #856404; padding: 15px; margin-bottom: 20px; border-radius: 8px; font-family: monospace; font-size: 13px; border: 1px solid #ffeeba; overflow-x: auto;}
-        .kpi-container { display: flex; gap: 15px; justify-content: space-between; margin-bottom: 25px; flex-wrap: wrap; }
-        .kpi-card { background: #FFFFFF; padding: 20px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); flex: 1; min-width: 200px; text-align: center; border-top: 5px solid #1F4E78; }
-        .kpi-title { font-size: 14px; color: #666; text-transform: uppercase; letter-spacing: 1px; }
-        .kpi-value { font-size: 28px; font-weight: bold; color: #1F4E78; margin-top: 10px; }
-        .charts-container { display: flex; gap: 20px; flex-wrap: wrap; }
-        .chart-card { background: #FFFFFF; padding: 20px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); flex: 1; min-width: 400px; }
-        h2 { text-align: center; color: #5B9BD5; font-size: 1.2rem; }
+        /* Paleta de colores basada en tu tema corporativo original */
+        :root { --dark: #1F4E78; --medium: #5B9BD5; --light: #D9EAF7; --accent: #70AD47; --bg: #f4f7f6; --text: #333; }
+        
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: var(--bg); margin: 0; padding: 0; color: var(--text); }
+        
+        /* Navegación Superior */
+        .navbar { background-color: var(--dark); padding: 0 20px; display: flex; align-items: center; justify-content: space-between; color: white; box-shadow: 0 2px 10px rgba(0,0,0,0.2); }
+        .navbar h1 { font-size: 1.2rem; margin: 15px 0; font-weight: 600; letter-spacing: 1px; }
+        .tabs { display: flex; gap: 5px; }
+        .tab-btn { background: transparent; color: #a9c6e2; border: none; padding: 15px 20px; cursor: pointer; font-size: 1rem; font-weight: bold; border-bottom: 3px solid transparent; transition: all 0.3s; }
+        .tab-btn:hover { color: white; background: rgba(255,255,255,0.1); }
+        .tab-btn.active { color: white; border-bottom: 3px solid var(--accent); }
+
+        /* Contenedor Principal */
+        .container { padding: 25px; max-width: 1400px; margin: 0 auto; }
+        .tab-content { display: none; animation: fadeIn 0.4s; }
+        .tab-content.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* Tarjetas de Métricas (KPIs) */
+        .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 25px; }
+        .kpi-card { background: white; padding: 20px; border-radius: 6px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); border-left: 5px solid var(--medium); display: flex; flex-direction: column; justify-content: center; }
+        .kpi-card.highlight { border-left-color: var(--accent); }
+        .kpi-title { font-size: 0.8rem; color: #7f8c8d; text-transform: uppercase; letter-spacing: 1px; font-weight: bold; }
+        .kpi-value { font-size: 1.8rem; font-weight: 700; color: var(--dark); margin-top: 5px; }
+
+        /* Cuadrícula de Gráficos */
+        .charts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(450px, 1fr)); gap: 20px; margin-bottom: 20px; }
+        .chart-card { background: white; padding: 20px; border-radius: 6px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
+        .chart-card.full-width { grid-column: 1 / -1; }
+        .chart-title { font-size: 1.1rem; color: var(--dark); margin-top: 0; margin-bottom: 15px; border-bottom: 1px solid #eee; padding-bottom: 10px; }
+        
+        /* Contenedor para mantener proporciones de Chart.js */
+        .canvas-container { position: relative; height: 300px; width: 100%; }
+        
+        /* Pantalla de Carga */
+        #loader { text-align: center; padding: 50px; font-size: 1.2rem; color: var(--medium); font-weight: bold; }
     </style>
 </head>
 <body>
 
-    <h1>📊 Análisis de Ventas (Datos en Vivo)</h1>
-    
-    <div id="debug-panel">Conectando con Google Sheets y analizando datos...</div>
+    <nav class="navbar">
+        <h1>📊 Sistema Automático de Ventas</h1>
+        <div class="tabs">
+            <button class="tab-btn active" onclick="openTab('tab-resumen', this)">Dashboard</button>
+            <button class="tab-btn" onclick="openTab('tab-comercial', this)">Comercial</button>
+            <button class="tab-btn" onclick="openTab('tab-catalogo', this)">Catálogo y Clientes</button>
+            <button class="tab-btn" onclick="openTab('tab-diario', this)">Evolución Diaria</button>
+        </div>
+    </nav>
 
-    <div class="kpi-container">
-        <div class="kpi-card">
-            <div class="kpi-title">Ventas Netas (Bs.)</div>
-            <div class="kpi-value" id="kpi-ventas">0.00</div>
-        </div>
-        <div class="kpi-card">
-            <div class="kpi-title">Unidades Vendidas</div>
-            <div class="kpi-value" id="kpi-unidades">0</div>
-        </div>
-        <div class="kpi-card">
-            <div class="kpi-title">Ticket Promedio (Bs.)</div>
-            <div class="kpi-value" id="kpi-ticket">0.00</div>
-        </div>
-        <div class="kpi-card">
-            <div class="kpi-title">Transacciones</div>
-            <div class="kpi-value" id="kpi-transacciones">0</div>
-        </div>
-    </div>
+    <div class="container">
+        <div id="loader">Conectando con la base de datos de Google Sheets. Procesando registros...</div>
 
-    <div class="charts-container">
-        <div class="chart-card">
-            <h2>Top Vendedores</h2>
-            <canvas id="chartVendedores"></canvas>
+        <div id="tab-resumen" class="tab-content active">
+            <div class="kpi-grid">
+                <div class="kpi-card highlight">
+                    <div class="kpi-title">Ventas Netas (Bs.)</div>
+                    <div class="kpi-value" id="kpi-ventas">0.00</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-title">Unidades Vendidas</div>
+                    <div class="kpi-value" id="kpi-unidades">0</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-title">Transacciones</div>
+                    <div class="kpi-value" id="kpi-transacciones">0</div>
+                </div>
+                <div class="kpi-card highlight">
+                    <div class="kpi-title">Ticket Promedio (Bs.)</div>
+                    <div class="kpi-value" id="kpi-ticket">0.00</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-title">Clientes Únicos</div>
+                    <div class="kpi-value" id="kpi-clientes">0</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-title">Productos Vendidos</div>
+                    <div class="kpi-value" id="kpi-productos">0</div>
+                </div>
+            </div>
+
+            <div class="charts-grid">
+                <div class="chart-card full-width">
+                    <h2 class="chart-title">Top 15 Productos Más Vendidos (Bs.)</h2>
+                    <div class="canvas-container" style="height: 400px;"><canvas id="chartTopProductos"></canvas></div>
+                </div>
+            </div>
         </div>
-        <div class="chart-card">
-            <h2>Ventas por Sucursal</h2>
-            <canvas id="chartSucursales"></canvas>
+
+        <div id="tab-comercial" class="tab-content">
+            <div class="charts-grid">
+                <div class="chart-card">
+                    <h2 class="chart-title">Rendimiento por Vendedor (Bs.)</h2>
+                    <div class="canvas-container" style="height: 400px;"><canvas id="chartVendedores"></canvas></div>
+                </div>
+                <div class="chart-card">
+                    <h2 class="chart-title">Participación por Sucursal</h2>
+                    <div class="canvas-container" style="height: 400px;"><canvas id="chartSucursales"></canvas></div>
+                </div>
+            </div>
         </div>
+
+        <div id="tab-catalogo" class="tab-content">
+            <div class="charts-grid">
+                <div class="chart-card">
+                    <h2 class="chart-title">Top 10 Marcas (Bs.)</h2>
+                    <div class="canvas-container"><canvas id="chartMarcas"></canvas></div>
+                </div>
+                <div class="chart-card">
+                    <h2 class="chart-title">Ventas por Línea</h2>
+                    <div class="canvas-container"><canvas id="chartLineas"></canvas></div>
+                </div>
+                <div class="chart-card full-width">
+                    <h2 class="chart-title">Top 15 Clientes Históricos (Bs.)</h2>
+                    <div class="canvas-container" style="height: 350px;"><canvas id="chartClientes"></canvas></div>
+                </div>
+            </div>
+        </div>
+
+        <div id="tab-diario" class="tab-content">
+            <div class="charts-grid">
+                <div class="chart-card full-width">
+                    <h2 class="chart-title">Evolución de Ventas por Día (Bs.)</h2>
+                    <div class="canvas-container" style="height: 400px;"><canvas id="chartDiario"></canvas></div>
+                </div>
+            </div>
+        </div>
+
     </div>
 
     <script>
-        const sheetUrl = "https://docs.google.com/spreadsheets/d/e/2PACX-1vSnSZl50c9jcAbWqHAl5xbAbb2xN1RQHdOOxiH1IIoql-fQGiwY8DW8zZSXiOkj7g/pub?gid=239296053&single=true&output=csv";
+        // TU ENLACE REAL
+        const sheetUrl = "https://docs.google.com/spreadsheets/d/e/2PACX-1vSnSZl50c9jcAbWqHAl5xbAbb2xN1RQHdOOxiH1IIoql-fQGiwY8DW8zZSXiOkj7g/pub?gid=239296053&single=true&output=csv"; 
+
         const formatoMoneda = (num) => new Intl.NumberFormat('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(num);
+        
+        // Colores para los gráficos
+        const coloresArray = ['#1F4E78', '#5B9BD5', '#70AD47', '#F4B183', '#ff9f43', '#1dd1a1', '#feca57', '#ff6b6b', '#54a0ff', '#5f27cd'];
 
+        // Navegación de pestañas
+        function openTab(tabId, btnElement) {
+            document.querySelectorAll('.tab-content').forEach(tab => tab.classList.remove('active'));
+            document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+            document.getElementById(tabId).classList.add('active');
+            btnElement.classList.add('active');
+        }
+
+        // Lógica principal de análisis de datos
         function procesarDashboard(data) {
-            let ventasNetas = 0;
-            let unidades = 0;
+            let ventasNetas = 0; let unidades = 0;
             let transacciones = new Set();
-            let ventasPorVendedor = {};
-            let ventasPorSucursal = {};
-            let filasProcesadas = 0;
+            let clientesUnicos = new Set();
+            let productosUnicos = new Set();
 
-            // Función ultra-resistente para buscar columnas sin importar mayúsculas o espacios
+            // Diccionarios para agrupar datos
+            let aggVendedores = {}; let aggSucursales = {};
+            let aggMarcas = {}; let aggLineas = {};
+            let aggClientes = {}; let aggProductos = {};
+            let aggDiario = {};
+
             const obtenerValor = (fila, nombreBuscado) => {
                 let claveEncontrada = Object.keys(fila).find(k => k.trim().toLowerCase() === nombreBuscado.toLowerCase());
                 return claveEncontrada ? fila[claveEncontrada] : null;
@@ -79,29 +179,52 @@
 
                 if (!nroTrans || concatenar.toUpperCase().includes('TOTALES')) return;
 
-                // Limpiar símbolos de moneda y comas para que no rompa la suma matemática
-                let totalRaw = obtenerValor(row, 'Total') || "0";
-                let total = parseFloat(String(totalRaw).replace(/Bs\./g, '').replace(/,/g, '').trim()) || 0;
-                
-                let cantidadRaw = obtenerValor(row, 'Cantidad') || "0";
-                let cantidad = parseFloat(String(cantidadRaw).replace(/,/g, '').trim()) || 0;
+                // Limpieza de métricas numéricas
+                let total = parseFloat(String(obtenerValor(row, 'Total') || "0").replace(/Bs\./g, '').replace(/,/g, '').trim()) || 0;
+                let cantidad = parseFloat(String(obtenerValor(row, 'Cantidad') || "0").replace(/,/g, '').trim()) || 0;
 
+                // Extracción de dimensiones (Textos)
                 let vendedor = obtenerValor(row, 'Vendedor') || 'Sin Vendedor';
-                let sucursalRaw = obtenerValor(row, 'Lista') || obtenerValor(row, 'Sucursal') || 'Sin Sucursal';
-                let sucursal = String(sucursalRaw).replace(/^LISTA\s*BASE\s*-\s*/i, '').trim();
+                let sucursal = String(obtenerValor(row, 'Lista') || obtenerValor(row, 'Sucursal') || 'Sin Sucursal').replace(/^LISTA\s*BASE\s*-\s*/i, '').trim();
+                let marca = obtenerValor(row, 'Marca') || 'Sin Marca';
+                let linea = obtenerValor(row, 'Linea') || 'Sin Linea';
+                let codCliente = obtenerValor(row, 'Cod_Cliente') || '0';
+                let nombreCliente = obtenerValor(row, 'Cliente') || 'Cliente Desconocido';
+                let codProd = obtenerValor(row, 'Cod_Prod') || '0';
+                let descProd = obtenerValor(row, 'Descripcion') || 'Producto Desconocido';
+                
+                // Limpiar la fecha (asumiendo formato DD/MM/YYYY o YYYY-MM-DD HH:MM:SS)
+                let fechaRaw = obtenerValor(row, 'Fecha') || '';
+                let fechaLimpia = fechaRaw.split(' ')[0]; // Toma solo la parte de la fecha, ignora la hora
 
+                // Sumatorias globales
                 ventasNetas += total;
                 unidades += cantidad;
                 transacciones.add(nroTrans);
-                filasProcesadas++;
+                if(codCliente !== '0') clientesUnicos.add(codCliente);
+                if(codProd !== '0') productosUnicos.add(codProd);
 
-                ventasPorVendedor[vendedor] = (ventasPorVendedor[vendedor] || 0) + total;
-                ventasPorSucursal[sucursal] = (ventasPorSucursal[sucursal] || 0) + total;
+                // Agrupaciones
+                aggVendedores[vendedor] = (aggVendedores[vendedor] || 0) + total;
+                aggSucursales[sucursal] = (aggSucursales[sucursal] || 0) + total;
+                aggMarcas[marca] = (aggMarcas[marca] || 0) + total;
+                aggLineas[linea] = (aggLineas[linea] || 0) + total;
+                
+                let prodLlave = `${codProd} - ${descProd}`;
+                aggProductos[prodLlave] = (aggProductos[prodLlave] || 0) + total;
+                
+                let clienteLlave = nombreCliente;
+                aggClientes[clienteLlave] = (aggClientes[clienteLlave] || 0) + total;
+
+                if (fechaLimpia) {
+                    aggDiario[fechaLimpia] = (aggDiario[fechaLimpia] || 0) + total;
+                }
             });
 
-            // Actualizar el panel de diagnóstico para confirmar qué leyó
-            document.getElementById('debug-panel').innerHTML = `<strong>ÉXITO:</strong> Se encontraron ${data.length} filas en total, de las cuales se procesaron ${filasProcesadas} transacciones válidas.`;
+            // Ocultar mensaje de carga
+            document.getElementById('loader').style.display = 'none';
 
+            // Cálculos finales de KPIs
             let numTransacciones = transacciones.size;
             let ticketPromedio = numTransacciones > 0 ? ventasNetas / numTransacciones : 0;
 
@@ -109,23 +232,78 @@
             document.getElementById('kpi-unidades').innerText = unidades.toLocaleString('es-BO');
             document.getElementById('kpi-ticket').innerText = formatoMoneda(ticketPromedio);
             document.getElementById('kpi-transacciones').innerText = numTransacciones.toLocaleString('es-BO');
+            document.getElementById('kpi-clientes').innerText = clientesUnicos.size.toLocaleString('es-BO');
+            document.getElementById('kpi-productos').innerText = productosUnicos.size.toLocaleString('es-BO');
 
-            const ordenarTop10 = (obj) => Object.entries(obj).sort((a, b) => b[1] - a[1]).slice(0, 10);
+            // Funciones de ayuda para ordenar datos para Chart.js
+            const ordenarObj = (obj, limite) => Object.entries(obj).sort((a, b) => b[1] - a[1]).slice(0, limite);
+            
+            // --- RENDERIZADO DE GRÁFICOS ---
+            
+            // 1. Top Productos (Barra Horizontal)
+            let topProductos = ordenarObj(aggProductos, 15);
+            new Chart(document.getElementById('chartTopProductos'), {
+                type: 'bar',
+                data: { labels: topProductos.map(i => i[0]), datasets: [{ label: 'Ventas Bs.', data: topProductos.map(i => i[1]), backgroundColor: '#5B9BD5' }] },
+                options: { responsive: true, maintainAspectRatio: false, indexAxis: 'y' } 
+            });
 
-            if (filasProcesadas > 0) {
-                new Chart(document.getElementById('chartVendedores'), {
-                    type: 'bar',
-                    data: { labels: ordenarTop10(ventasPorVendedor).map(i => i[0]), datasets: [{ label: 'Ventas (Bs.)', data: ordenarTop10(ventasPorVendedor).map(i => i[1]), backgroundColor: '#5B9BD5' }] },
-                    options: { indexAxis: 'y' } 
-                });
+            // 2. Vendedores (Barra Horizontal)
+            let topVendedores = ordenarObj(aggVendedores, 15);
+            new Chart(document.getElementById('chartVendedores'), {
+                type: 'bar',
+                data: { labels: topVendedores.map(i => i[0]), datasets: [{ label: 'Ventas Bs.', data: topVendedores.map(i => i[1]), backgroundColor: '#1F4E78' }] },
+                options: { responsive: true, maintainAspectRatio: false, indexAxis: 'y' } 
+            });
 
-                new Chart(document.getElementById('chartSucursales'), {
-                    type: 'doughnut',
-                    data: { labels: ordenarTop10(ventasPorSucursal).map(i => i[0]), datasets: [{ data: ordenarTop10(ventasPorSucursal).map(i => i[1]), backgroundColor: ['#1F4E78', '#5B9BD5', '#70AD47', '#F4B183', '#D9E1F2'] }] }
-                });
-            }
+            // 3. Sucursales (Doughnut)
+            let topSucursales = ordenarObj(aggSucursales, 10);
+            new Chart(document.getElementById('chartSucursales'), {
+                type: 'doughnut',
+                data: { labels: topSucursales.map(i => i[0]), datasets: [{ data: topSucursales.map(i => i[1]), backgroundColor: coloresArray }] },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right' } } }
+            });
+
+            // 4. Marcas (Barra)
+            let topMarcas = ordenarObj(aggMarcas, 10);
+            new Chart(document.getElementById('chartMarcas'), {
+                type: 'bar',
+                data: { labels: topMarcas.map(i => i[0]), datasets: [{ label: 'Ventas Bs.', data: topMarcas.map(i => i[1]), backgroundColor: '#70AD47' }] },
+                options: { responsive: true, maintainAspectRatio: false } 
+            });
+
+            // 5. Líneas (Pie)
+            let topLineas = ordenarObj(aggLineas, 10);
+            new Chart(document.getElementById('chartLineas'), {
+                type: 'pie',
+                data: { labels: topLineas.map(i => i[0]), datasets: [{ data: topLineas.map(i => i[1]), backgroundColor: coloresArray }] },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right' } } }
+            });
+
+            // 6. Clientes (Barra Horizontal)
+            let topClientes = ordenarObj(aggClientes, 15);
+            new Chart(document.getElementById('chartClientes'), {
+                type: 'bar',
+                data: { labels: topClientes.map(i => i[0]), datasets: [{ label: 'Ventas Bs.', data: topClientes.map(i => i[1]), backgroundColor: '#F4B183' }] },
+                options: { responsive: true, maintainAspectRatio: false, indexAxis: 'y' } 
+            });
+
+            // 7. Evolución Diaria (Línea)
+            // Ordenar por fecha cronológicamente
+            let fechasOrdenadas = Object.keys(aggDiario).sort((a, b) => new Date(a) - new Date(b));
+            let valoresDiarios = fechasOrdenadas.map(f => aggDiario[f]);
+            
+            new Chart(document.getElementById('chartDiario'), {
+                type: 'line',
+                data: { 
+                    labels: fechasOrdenadas, 
+                    datasets: [{ label: 'Ventas Netas Diarias (Bs.)', data: valoresDiarios, borderColor: '#1F4E78', backgroundColor: 'rgba(31, 78, 120, 0.1)', fill: true, tension: 0.3 }] 
+                },
+                options: { responsive: true, maintainAspectRatio: false } 
+            });
         }
 
+        // Lector Inteligente de CSV
         Papa.parse(sheetUrl, { 
             download: true, 
             header: false, 
@@ -134,7 +312,7 @@
                 let rawData = results.data;
                 let headerIndex = -1;
 
-                // Buscar las columnas reales sin importar mayúsculas/minúsculas
+                // Buscar encabezados ignorando basura arriba
                 for(let i = 0; i < Math.min(20, rawData.length); i++) {
                     let filaTexto = rawData[i].join(" ").toLowerCase();
                     if(filaTexto.includes("nro_trans") && filaTexto.includes("total")) {
@@ -144,7 +322,7 @@
                 }
 
                 if(headerIndex === -1) {
-                    document.getElementById('debug-panel').innerHTML = `<strong>ERROR:</strong> No encontré las columnas 'Nro_Trans' y 'Total'. <br><strong>Esto es lo que veo en la fila 1 de tu Google Sheets:</strong><br>[ ${rawData[0].join(" | ")} ]`;
+                    document.getElementById('loader').innerText = "ERROR: No se encontró la estructura de datos. Verifica el Excel.";
                     return;
                 }
 
@@ -162,8 +340,8 @@
 
                 procesarDashboard(cleanData); 
             },
-            error: function(error) {
-                document.getElementById('debug-panel').innerHTML = `<strong>ERROR DE CONEXIÓN:</strong> No se pudo leer el enlace de Google Sheets. Verifica que esté publicado en la web. Detalles: ${error.message}`;
+            error: function(err) {
+                document.getElementById('loader').innerText = "Error de conexión. " + err.message;
             }
         });
     </script>
