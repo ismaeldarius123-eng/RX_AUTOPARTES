@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard Automático de Ventas</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #D9EAF7; margin: 0; padding: 20px; color: #000000; }
+        h1 { text-align: center; color: #1F4E78; margin-bottom: 30px; }
+        #debug-panel { background: #fff3cd; color: #856404; padding: 15px; margin-bottom: 20px; border-radius: 8px; font-family: monospace; font-size: 13px; border: 1px solid #ffeeba; overflow-x: auto;}
+        .kpi-container { display: flex; gap: 15px; justify-content: space-between; margin-bottom: 25px; flex-wrap: wrap; }
+        .kpi-card { background: #FFFFFF; padding: 20px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); flex: 1; min-width: 200px; text-align: center; border-top: 5px solid #1F4E78; }
+        .kpi-title { font-size: 14px; color: #666; text-transform: uppercase; letter-spacing: 1px; }
+        .kpi-value { font-size: 28px; font-weight: bold; color: #1F4E78; margin-top: 10px; }
+        .charts-container { display: flex; gap: 20px; flex-wrap: wrap; }
+        .chart-card { background: #FFFFFF; padding: 20px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); flex: 1; min-width: 400px; }
+        h2 { text-align: center; color: #5B9BD5; font-size: 1.2rem; }
+    </style>
+</head>
+<body>
+
+    <h1>📊 Análisis de Ventas (Datos en Vivo)</h1>
+    
+    <div id="debug-panel">Conectando con Google Sheets y analizando datos...</div>
+
+    <div class="kpi-container">
+        <div class="kpi-card">
+            <div class="kpi-title">Ventas Netas (Bs.)</div>
+            <div class="kpi-value" id="kpi-ventas">0.00</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-title">Unidades Vendidas</div>
+            <div class="kpi-value" id="kpi-unidades">0</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-title">Ticket Promedio (Bs.)</div>
+            <div class="kpi-value" id="kpi-ticket">0.00</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-title">Transacciones</div>
+            <div class="kpi-value" id="kpi-transacciones">0</div>
+        </div>
+    </div>
+
+    <div class="charts-container">
+        <div class="chart-card">
+            <h2>Top Vendedores</h2>
+            <canvas id="chartVendedores"></canvas>
+        </div>
+        <div class="chart-card">
+            <h2>Ventas por Sucursal</h2>
+            <canvas id="chartSucursales"></canvas>
+        </div>
+    </div>
+
+    <script>
+        const sheetUrl = "https://docs.google.com/spreadsheets/d/e/2PACX-1vSnSZl50c9jcAbWqHAl5xbAbb2xN1RQHdOOxiH1IIoql-fQGiwY8DW8zZSXiOkj7g/pub?gid=239296053&single=true&output=csv";
+        const formatoMoneda = (num) => new Intl.NumberFormat('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(num);
+
+        function procesarDashboard(data) {
+            let ventasNetas = 0;
+            let unidades = 0;
+            let transacciones = new Set();
+            let ventasPorVendedor = {};
+            let ventasPorSucursal = {};
+            let filasProcesadas = 0;
+
+            // Función ultra-resistente para buscar columnas sin importar mayúsculas o espacios
+            const obtenerValor = (fila, nombreBuscado) => {
+                let claveEncontrada = Object.keys(fila).find(k => k.trim().toLowerCase() === nombreBuscado.toLowerCase());
+                return claveEncontrada ? fila[claveEncontrada] : null;
+            };
+
+            data.forEach(row => {
+                let nroTrans = obtenerValor(row, 'Nro_Trans');
+                let concatenar = obtenerValor(row, 'Concatenar') || "";
+
+                if (!nroTrans || concatenar.toUpperCase().includes('TOTALES')) return;
+
+                // Limpiar símbolos de moneda y comas para que no rompa la suma matemática
+                let totalRaw = obtenerValor(row, 'Total') || "0";
+                let total = parseFloat(String(totalRaw).replace(/Bs\./g, '').replace(/,/g, '').trim()) || 0;
+                
+                let cantidadRaw = obtenerValor(row, 'Cantidad') || "0";
+                let cantidad = parseFloat(String(cantidadRaw).replace(/,/g, '').trim()) || 0;
+
+                let vendedor = obtenerValor(row, 'Vendedor') || 'Sin Vendedor';
+                let sucursalRaw = obtenerValor(row, 'Lista') || obtenerValor(row, 'Sucursal') || 'Sin Sucursal';
+                let sucursal = String(sucursalRaw).replace(/^LISTA\s*BASE\s*-\s*/i, '').trim();
+
+                ventasNetas += total;
+                unidades += cantidad;
+                transacciones.add(nroTrans);
+                filasProcesadas++;
+
+                ventasPorVendedor[vendedor] = (ventasPorVendedor[vendedor] || 0) + total;
+                ventasPorSucursal[sucursal] = (ventasPorSucursal[sucursal] || 0) + total;
+            });
+
+            // Actualizar el panel de diagnóstico para confirmar qué leyó
+            document.getElementById('debug-panel').innerHTML = `<strong>ÉXITO:</strong> Se encontraron ${data.length} filas en total, de las cuales se procesaron ${filasProcesadas} transacciones válidas.`;
+
+            let numTransacciones = transacciones.size;
+            let ticketPromedio = numTransacciones > 0 ? ventasNetas / numTransacciones : 0;
+
+            document.getElementById('kpi-ventas').innerText = formatoMoneda(ventasNetas);
+            document.getElementById('kpi-unidades').innerText = unidades.toLocaleString('es-BO');
+            document.getElementById('kpi-ticket').innerText = formatoMoneda(ticketPromedio);
+            document.getElementById('kpi-transacciones').innerText = numTransacciones.toLocaleString('es-BO');
+
+            const ordenarTop10 = (obj) => Object.entries(obj).sort((a, b) => b[1] - a[1]).slice(0, 10);
+
+            if (filasProcesadas > 0) {
+                new Chart(document.getElementById('chartVendedores'), {
+                    type: 'bar',
+                    data: { labels: ordenarTop10(ventasPorVendedor).map(i => i[0]), datasets: [{ label: 'Ventas (Bs.)', data: ordenarTop10(ventasPorVendedor).map(i => i[1]), backgroundColor: '#5B9BD5' }] },
+                    options: { indexAxis: 'y' } 
+                });
+
+                new Chart(document.getElementById('chartSucursales'), {
+                    type: 'doughnut',
+                    data: { labels: ordenarTop10(ventasPorSucursal).map(i => i[0]), datasets: [{ data: ordenarTop10(ventasPorSucursal).map(i => i[1]), backgroundColor: ['#1F4E78', '#5B9BD5', '#70AD47', '#F4B183', '#D9E1F2'] }] }
+                });
+            }
+        }
+
+        Papa.parse(sheetUrl, { 
+            download: true, 
+            header: false, 
+            skipEmptyLines: true, 
+            complete: function(results) { 
+                let rawData = results.data;
+                let headerIndex = -1;
+
+                // Buscar las columnas reales sin importar mayúsculas/minúsculas
+                for(let i = 0; i < Math.min(20, rawData.length); i++) {
+                    let filaTexto = rawData[i].join(" ").toLowerCase();
+                    if(filaTexto.includes("nro_trans") && filaTexto.includes("total")) {
+                        headerIndex = i;
+                        break;
+                    }
+                }
+
+                if(headerIndex === -1) {
+                    document.getElementById('debug-panel').innerHTML = `<strong>ERROR:</strong> No encontré las columnas 'Nro_Trans' y 'Total'. <br><strong>Esto es lo que veo en la fila 1 de tu Google Sheets:</strong><br>[ ${rawData[0].join(" | ")} ]`;
+                    return;
+                }
+
+                let headers = rawData[headerIndex];
+                let cleanData = [];
+
+                for(let i = headerIndex + 1; i < rawData.length; i++) {
+                    let rowObj = {};
+                    for(let j = 0; j < headers.length; j++) {
+                        let headerName = headers[j] ? headers[j].trim() : `Col_${j}`;
+                        rowObj[headerName] = rawData[i][j];
+                    }
+                    cleanData.push(rowObj);
+                }
+
+                procesarDashboard(cleanData); 
+            },
+            error: function(error) {
+                document.getElementById('debug-panel').innerHTML = `<strong>ERROR DE CONEXIÓN:</strong> No se pudo leer el enlace de Google Sheets. Verifica que esté publicado en la web. Detalles: ${error.message}`;
+            }
+        });
+    </script>
+</body>
+</html>
